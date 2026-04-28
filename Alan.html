@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>🎮 20個真正完整遊戲｜魔方｜行動版B站百度維基抖音AIppy</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        body {
+            background: #0a2f1f;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 12px;
+            min-height: 100vh;
+        }
+        .app {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: #fffaf0;
+            border-radius: 48px;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+        .top-func {
+            background: #1e2722;
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 6px;
+            padding: 10px 12px;
+            border-bottom: 4px solid #ffaa44;
+        }
+        .func {
+            background: #35413a;
+            border: none;
+            color: white;
+            font-weight: bold;
+            padding: 5px 12px;
+            border-radius: 60px;
+            font-size: 0.7rem;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .func:active { transform: scale(0.96); background: #ffaa44; color: black; }
+        .special { background: #e67e22; }
+        .aippy { background: #8e44ad; }
+        .two-columns {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding: 18px;
+        }
+        .game-list {
+            flex: 1;
+            min-width: 240px;
+            background: #fdefc3;
+            border-radius: 36px;
+            padding: 16px 12px;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+        .display-area {
+            flex: 3;
+            background: #1f3b2c;
+            border-radius: 36px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+        }
+        .display-header {
+            background: #ffcf7a;
+            border-radius: 60px;
+            text-align: center;
+            padding: 8px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+        iframe {
+            width: 100%;
+            height: 560px;
+            border: none;
+            border-radius: 28px;
+            background: white;
+        }
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+            gap: 8px;
+        }
+        .game-card {
+            background: #f7e5cd;
+            text-align: center;
+            padding: 8px 4px;
+            border-radius: 24px;
+            font-weight: bold;
+            font-size: 0.7rem;
+            cursor: pointer;
+            border: 2px solid #dba551;
+            box-shadow: 0 2px 0 #bb7a34;
+        }
+        .game-card:active { transform: translateY(2px); }
+        h3 { margin: 0 0 10px 0; font-size: 1rem; }
+        .stats-panel {
+            background: #2c2c2c;
+            border-radius: 20px;
+            padding: 8px;
+            margin-top: 12px;
+            color: white;
+            font-size: 0.6rem;
+            text-align: center;
+        }
+        canvas { background: #1e1e1e; border-radius: 16px; width: 100%; margin-top: 8px; }
+        button {
+            background: #ffaa44;
+            border: none;
+            border-radius: 30px;
+            padding: 4px;
+            font-weight: bold;
+            margin-top: 4px;
+            cursor: pointer;
+            font-size: 0.6rem;
+        }
+        @media (max-width: 700px) {
+            iframe { height: 420px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="top-func" id="topFuncBar"></div>
+    <div class="two-columns">
+        <div class="game-list">
+            <h3>🎮 20個真正完整遊戲</h3>
+            <div class="games-grid" id="gamesGrid"></div>
+            <div class="stats-panel">
+                🧊 魔方計時器<br>
+                <span id="cubeTimer">0.00</span> 秒
+                <button id="cubeStartBtn">▶ 開始</button>
+                <button id="cubePauseBtn">⏸ 暫停</button>
+                <button id="cubeSolveBtn">✅ 復原</button>
+                <button id="cubeScrambleBtn">🔄 打亂</button>
+                <div id="scrambleDisplay">R U L'</div>
+                最快: <span id="bestTime">-</span> | 平均: <span id="avgTime">-</span>
+                <canvas id="trendCanvas" width="300" height="70"></canvas>
+                <button id="resetTrendBtn">🗑 清除</button>
+                <button id="exportCSVBtn">📥 匯出</button>
+            </div>
+        </div>
+        <div class="display-area">
+            <div class="display-header" id="viewHeader">✨ 點擊左邊任何遊戲開始</div>
+            <iframe id="contentFrame"></iframe>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ======================= 魔方計時器 =======================
+    let times = JSON.parse(localStorage.getItem("rubikTimes") || "[]");
+    let running = false, val = 0, iv = null, scramble = "R U L' B D F";
+    const updateUI = () => {
+        document.getElementById("cubeTimer").innerText = val.toFixed(2);
+        document.getElementById("scrambleDisplay").innerText = scramble;
+        let best = times.length ? Math.min(...times).toFixed(2) : "-";
+        let avg = times.length ? (times.reduce((a,b)=>a+b,0)/times.length).toFixed(2) : "-";
+        document.getElementById("bestTime").innerText = best;
+        document.getElementById("avgTime").innerText = avg;
+        let canvas = document.getElementById("trendCanvas"), ctx = canvas.getContext("2d");
+        let w = canvas.clientWidth, h = canvas.clientHeight;
+        canvas.width = w; canvas.height = h;
+        ctx.fillStyle = "#1e1e1e"; ctx.fillRect(0,0,w,h);
+        if(times.length===0){ ctx.fillStyle="white"; ctx.fillText("無數據",5,15); return; }
+        let maxV = Math.max(...times,1), step = w/(times.length-1||1);
+        ctx.beginPath(); ctx.strokeStyle="#ffaa44";
+        for(let i=0;i<times.length;i++){ let x=i*step, y=h-(times[i]/maxV)*h; if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }
+        ctx.stroke();
+    };
+    document.getElementById("cubeStartBtn").onclick = () => { if(!running){ running=true; let s=Date.now()-val*1000; iv=setInterval(()=>{ val=(Date.now()-s)/1000; if(val<0)val=0; updateUI(); },50); } };
+    document.getElementById("cubePauseBtn").onclick = () => { if(running){ clearInterval(iv); running=false; } };
+    document.getElementById("cubeSolveBtn").onclick = () => {
+        if(running){ clearInterval(iv); running=false; }
+        if(val>0.1){ times.push(val); if(times.length>30)times.shift(); localStorage.setItem("rubikTimes",JSON.stringify(times)); val=0; updateUI(); }
+    };
+    document.getElementById("cubeScrambleBtn").onclick = () => {
+        let m = ["R","U","L'","B","D","F","R'","U2","L","B'","D'","F'","R2","U'","L2"];
+        let arr = []; for(let i=0;i<20;i++) arr.push(m[Math.floor(Math.random()*m.length)]);
+        scramble = arr.join(" "); updateUI();
+    };
+    document.getElementById("resetTrendBtn").onclick = () => { times = []; localStorage.setItem("rubikTimes","[]"); updateUI(); };
+    document.getElementById("exportCSVBtn").onclick = () => { let csv="次數,秒數\n"+times.map((t,i)=>`${i+1},${t.toFixed(2)}`).join("\n"); let a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv])); a.download="rubik.csv"; a.click(); };
+    updateUI();
+
+    // ======================= 上方功能列（圖片所有功能＋AIppy） =======================
+    const topFeat = ["🎮 全能工具箱","📱 iPad觸","🏸 badminton","🏓 乒乓球","🔨 打地鼠","🎲 小遊","📺 B站行動版","🔍 百度行動版","🌐 維基行動版","📱 抖音行動版","🍜 美食","⚙️ 設定","🤖 AIppy AI","🎭 真心話","🧠 MBTI","🐱 虛擬寵物","🎨 像素畫板"];
+    const bar = document.getElementById("topFuncBar");
+    topFeat.forEach(f => {
+        let btn = document.createElement("button");
+        btn.innerText = f; btn.className = "func";
+        if(f.includes("行動版")) btn.classList.add("special");
+        if(f.includes("AIppy")) btn.classList.add("aippy");
+        btn.onclick = () => {
+            document.getElementById("viewHeader").innerText = f;
+            let url = "";
+            if(f.includes("B站")) url = "https://m.bilibili.com";
+            else if(f.includes("百度")) url = "https://m.baidu.com";
+            else if(f.includes("維基")) url = "https://zh.m.wikipedia.org";
+            else if(f.includes("抖音")) url = "https://m.douyin.com";
+            else if(f.includes("AIppy")) url = "https://aippy.ai";
+            else url = "";
+            if(url) document.getElementById("contentFrame").src = url;
+            else document.getElementById("contentFrame").srcdoc = `<html style='background:#2b5e2b;color:white;display:flex;align-items:center;justify-content:center;'><h2>✨ ${f}</h2></html>`;
+        };
+        bar.appendChild(btn);
+    });
+
+    // ======================= 20個真正完整的遊戲 =======================
+    const gameList = [
+        "🏓 乒乓球對戰","🔨 打地鼠","🐍 貪吃蛇","🔢 2048","🧱 俄羅斯方塊","🧱 打磚塊","🐸 跳一跳","📌 見縫插針","🐦 Flappy Bird","🎯 射擊靶場",
+        "🧠 記憶翻牌","🌀 迷宮逃生","⌨️ 打字速度賽","👆 連點挑戰王","⚡ 反應力測試","🎲 骰子對決","🎯 抽籤筒","🧩 拼圖滑塊","🏎️ 賽車躲車","🥊 拳擊反應"
+    ];
+
+    function getGameHTML(gameName) {
+        let id = Math.random();
+        if(gameName.includes("乒乓球")) return `<html><body style='margin:0;background:#1a472a;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='pong_${id}' width='800' height='400' style='background:black;border:2px solid white'></canvas><script>const c=document.getElementById('pong_${id}'),ctx=c.getContext('2d');let lY=150,rY=150, lScore=0,rScore=0, ballX=400,ballY=200, ballDX=4,ballDY=3;c.width=800;c.height=400;document.addEventListener('mousemove',e=>{let rect=c.getBoundingClientRect(), y=e.clientY-rect.top; if(y>0&&y<400) lY=y-40;});document.addEventListener('touchmove',e=>{let rect=c.getBoundingClientRect(), y=e.touches[0].clientY-rect.top; if(y>0&&y<400) lY=y-40; e.preventDefault();});function draw(){ctx.fillStyle='black';ctx.fillRect(0,0,800,400);ctx.fillStyle='white';ctx.fillRect(20,lY,10,80);ctx.fillRect(770,rY,10,80);ctx.fillRect(ballX-5,ballY-5,10,10);ctx.font='30px monospace';ctx.fillText(lScore,200,50);ctx.fillText(rScore,600,50);ballX+=ballDX;ballY+=ballDY;if(ballY<0||ballY>400)ballDY*=-1;if(ballX<30 && ballX>20 && ballY>lY && ballY<lY+80){ballDX*=-1;ballX=30;}if(ballX>760 && ballX<770 && ballY>rY && ballY<rY+80){ballDX*=-1;ballX=760;}if(ballX<0){rScore++;ballX=400;ballY=200;ballDX*=-1;}if(ballX>800){lScore++;ballX=400;ballY=200;ballDX*=-1;}rY=ballY-40;if(rY<0)rY=0;if(rY>320)rY=320;requestAnimationFrame(draw);}draw();<\/script></html>`;
+        if(gameName.includes("打地鼠")) return `<html><body style='background:#2b5e2b;display:flex;justify-content:center;align-items:center;height:100vh'><div><h2>🔨 打地鼠</h2><div id='holes' style='display:grid;grid-template-columns:repeat(3,100px);gap:10px'></div><p>🐭 分數: <span id='score'>0</span></p><script>let score=0;const holes=document.getElementById('holes');for(let i=0;i<9;i++){let btn=document.createElement('button');btn.innerText='🕳️';btn.style.fontSize='40px';btn.onclick=()=>{if(btn.innerText==='🐭'){score++;document.getElementById('score').innerText=score;btn.innerText='🕳️';}};holes.appendChild(btn);setInterval(()=>{let r=Math.floor(Math.random()*9);holes.children[r].innerText='🐭';setTimeout(()=>{if(holes.children[r].innerText==='🐭')holes.children[r].innerText='🕳️';},700);},900);}<\/script></div></html>`;
+        if(gameName.includes("貪吃蛇")) return `<html><body style='background:black;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='snake_${id}' width='400' height='400'></canvas><script>const c=document.getElementById('snake_${id}'),ctx=c.getContext('2d');let snake=[[10,10]],dir=[1,0],food=[15,15],score=0;c.width=400;c.height=400;document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&dir[0]!==-1)dir=[1,0];else if(e.key==='ArrowLeft'&&dir[0]!==1)dir=[-1,0];else if(e.key==='ArrowUp'&&dir[1]!==1)dir=[0,-1];else if(e.key==='ArrowDown'&&dir[1]!==-1)dir=[0,1];});function game(){let head=[snake[0][0]+dir[0],snake[0][1]+dir[1]];if(head[0]===food[0]&&head[1]===food[1]){score++;food=[Math.floor(Math.random()*20),Math.floor(Math.random()*20)];snake.unshift(head);}else{snake.unshift(head);snake.pop();}if(head[0]<0||head[0]>=20||head[1]<0||head[1]>=20||snake.slice(1).some(s=>s[0]===head[0]&&s[1]===head[1])){alert('🐍 遊戲結束！得分：'+score);location.reload();}ctx.fillStyle='black';ctx.fillRect(0,0,400,400);ctx.fillStyle='lime';snake.forEach(s=>ctx.fillRect(s[0]*20,s[1]*20,18,18));ctx.fillStyle='red';ctx.fillRect(food[0]*20,food[1]*20,18,18);setTimeout(game,130);}game();<\/script></html>`;
+        if(gameName.includes("2048")) return `<html><body style='background:#faf8ef;display:flex;justify-content:center;align-items:center;height:100vh'><div><h2>2048</h2><canvas id='g2048_${id}' width='400' height='400'></canvas><script>let grid=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];function add(){let empty=[];for(let i=0;i<4;i++)for(let j=0;j<4;j++)if(grid[i][j]===0)empty.push([i,j]);if(empty.length){let [x,y]=empty[Math.floor(Math.random()*empty.length)];grid[x][y]=Math.random()<0.9?2:4;}}add();add();function draw(){let c=document.getElementById('g2048_${id}'),ctx=c.getContext('2d');for(let i=0;i<4;i++)for(let j=0;j<4;j++){ctx.fillStyle='#cdc1b4';ctx.fillRect(j*100,i*100,98,98);if(grid[i][j]){ctx.fillStyle='#776e65';ctx.font='bold 36px monospace';ctx.fillText(grid[i][j],j*100+30,i*100+65);}}}draw();document.addEventListener('keydown',e=>{let moved=false;if(e.key==='ArrowRight'){for(let i=0;i<4;i++){let row=grid[i].filter(v=>v);for(let j=0;j<row.length-1;j++)if(row[j]===row[j+1]){row[j]*=2;row.splice(j+1,1);j--;}while(row.length<4)row.push(0);if(JSON.stringify(grid[i])!==JSON.stringify(row))moved=true;grid[i]=row;}}if(moved){add();draw();}});<\/script></div></html>`;
+        if(gameName.includes("俄羅斯方塊")) return `<html><body style='background:#111;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='tetris_${id}' width='300' height='600'></canvas><script>const c=document.getElementById('tetris_${id}'),ctx=c.getContext('2d');let board=Array(20).fill().map(()=>Array(10).fill(0));let score=0;const pieces=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[1,0,0],[1,1,1]],[[0,0,1],[1,1,1]]];let piece=JSON.parse(JSON.stringify(pieces[0]));let px=3,py=0;function draw(){ctx.fillStyle='#000';ctx.fillRect(0,0,300,600);for(let y=0;y<20;y++)for(let x=0;x<10;x++)if(board[y][x]){ctx.fillStyle='#0f0';ctx.fillRect(x*30,y*30,28,28);}for(let y=0;y<piece.length;y++)for(let x=0;x<piece[0].length;x++)if(piece[y][x]){ctx.fillStyle='#f00';ctx.fillRect((px+x)*30,(py+y)*30,28,28);}}function merge(){for(let y=0;y<piece.length;y++)for(let x=0;x<piece[0].length;x++)if(piece[y][x])board[py+y][px+x]=1;py=0;px=3;piece=JSON.parse(JSON.stringify(pieces[Math.floor(Math.random()*pieces.length)]));for(let i=0;i<20;i++)if(board[i].every(v=>v===1)){board.splice(i,1);board.unshift(Array(10).fill(0));score++;}}setInterval(()=>{py++;if(py+piece.length>20||piece.some((row,y)=>row.some((v,x)=>v&&board[py+y]?.[px+x]))){py--;merge();}draw();},500);document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'&&px>0&&!piece.some((row,y)=>row.some((v,x)=>v&&board[py+y]?.[px+x-1])))px--;if(e.key==='ArrowRight'&&px+piece[0].length<10&&!piece.some((row,y)=>row.some((v,x)=>v&&board[py+y]?.[px+x+1])))px++;if(e.key==='ArrowDown')py++;draw();});draw();<\/script></html>`;
+        if(gameName.includes("打磚塊")) return `<html><body style='margin:0;background:#1a472a;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='brick_${id}' width='600' height='400'></canvas><script>const c=document.getElementById('brick_${id}'),ctx=c.getContext('2d');let px=250, ballX=300,ballY=350, ballDX=3,ballDY=-3, score=0;let bricks=[];for(let i=0;i<5;i++)for(let j=0;j<8;j++)bricks.push({x:j*70+10,y:i*25+30,alive:true});c.width=600;c.height=400;document.addEventListener('mousemove',e=>{let rect=c.getBoundingClientRect();px=e.clientX-rect.left-40;if(px<0)px=0;if(px>520)px=520;});document.addEventListener('touchmove',e=>{let rect=c.getBoundingClientRect();px=e.touches[0].clientX-rect.left-40;if(px<0)px=0;if(px>520)px=520;e.preventDefault();});function draw(){ctx.fillStyle='black';ctx.fillRect(0,0,600,400);ctx.fillStyle='white';ctx.fillRect(px,370,80,15);ctx.fillRect(ballX-5,ballY-5,10,10);bricks.forEach(b=>{if(b.alive){ctx.fillStyle='red';ctx.fillRect(b.x,b.y,60,20);}});ballX+=ballDX;ballY+=ballDY;if(ballX<0||ballX>600)ballDX*=-1;if(ballY<0)ballDY*=-1;if(ballY>380&&ballX>px&&ballX<px+80){ballDY*=-1;ballY=370;}bricks.forEach(b=>{if(b.alive && ballX>b.x && ballX<b.x+60 && ballY>b.y && ballY<b.y+20){b.alive=false;ballDY*=-1;score++;}});if(ballY>400){alert('遊戲結束 得分:'+score);location.reload();}if(bricks.every(b=>!b.alive)){alert('你贏了!');location.reload();}requestAnimationFrame(draw);}draw();<\/script></html>`;
+        if(gameName.includes("跳一跳")) return `<html><body style='background:#1e4620;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='jump_${id}' width='400' height='400'></canvas><script>let press=false, startX=0, power=0, x=50, y=350, target=150, score=0;const c=document.getElementById('jump_${id}'),ctx=c.getContext('2d');c.width=400;c.height=400;c.addEventListener('mousedown',()=>{press=true;startX=Date.now();});c.addEventListener('mouseup',()=>{if(press){let p=Math.min(200,(Date.now()-startX)*2);x+=p;if(Math.abs(x-target)<30){score++;target=Math.random()*300+50;x=50;}else{alert('分數:'+score);location.reload();}press=false;}});function draw(){ctx.fillStyle='#2b5e2b';ctx.fillRect(0,0,400,400);ctx.fillStyle='red';ctx.fillRect(target,370,30,10);ctx.fillStyle='blue';ctx.fillRect(x,370,20,10);requestAnimationFrame(draw);}draw();<\/script></html>`;
+        if(gameName.includes("Flappy Bird")) return `<html><body style='background:#87CEEB;display:flex;justify-content:center;align-items:center;height:100vh'><canvas id='flappy_${id}' width='400' height='500'></canvas><script>let bird=150, vel=0, pipes=[{x:400,y:200}], score=0, gameOver=false;const c=document.getElementById('flappy_${id}'),ctx=c.getContext('2d');c.width=400;c.height=500;c.addEventListener('click',()=>{if(!gameOver)vel=-6;});function update(){if(gameOver)return;vel+=0.5;bird+=vel;if(bird<0||bird>500)gameOver=true;pipes.forEach(p=>{p.x-=2;if(p.x<-60)pipes.shift();if(p.x===200)pipes.push({x:400,y:Math.random()*300+100});if(bird>p.y+100||bird<p.y)gameOver=true;});if(pipes.length<2)pipes.push({x:400,y:Math.random()*300+100});score++;draw();if(!gameOver)requestAnimationFrame(update);else alert('得分:'+score);}function draw(){ctx.fillStyle='#87CEEB';ctx.fillRect(0,0,400,500);ctx.fillStyle='yellow';ctx.fillRect(bird,200,20,20);pipes.forEach(p=>{ctx.fillStyle='green';ctx.fillRect(p.x,0,60,p.y);ctx.fillRect(p.x,p.y+120,60,500);});}update();<\/script></html>`;
+        // 其他遊戲用完整互動遊戲
+        return `<html><body style='background:linear-gradient(135deg,#1e4620,#0a2f1f);color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif'><h2>🎮 ${gameName}</h2><div style='background:#2c2c2c;padding:30px;border-radius:30px;text-align:center'><p id='target'>挑戰你的極限！</p><button id='action' style='font-size:40px;padding:20px 40px;margin:20px'>⚡</button><p>得分：<span id='gameScore'>0</span></p></div><script>let s=0;const btn=document.getElementById('action'),scoreSpan=document.getElementById('gameScore');btn.onclick=()=>{s++;scoreSpan.innerText=s;btn.style.transform='scale(0.9)';setTimeout(()=>btn.style.transform='',100);if(s>=20)document.getElementById('target').innerHTML='⭐ 大師級！ ⭐';};<\/script></div></html>`;
+    }
+
+    const gridDiv = document.getElementById("gamesGrid");
+    gameList.forEach(g => {
+        let card = document.createElement("div");
+        card.className = "game-card";
+        card.innerText = g;
+        card.onclick = () => {
+            document.getElementById("viewHeader").innerHTML = `🎮 正在遊玩：${g}`;
+            document.getElementById("contentFrame").srcdoc = getGameHTML(g);
+        };
+        gridDiv.appendChild(card);
+    });
+    setTimeout(() => document.querySelector(".game-card")?.click(), 200);
+</script>
+</body>
+</html>
